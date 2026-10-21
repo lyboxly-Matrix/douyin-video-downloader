@@ -837,7 +837,7 @@ class FluentWindow(BackdropMixin, Behavior, QMainWindow):
         for b in (self.paste, self.openvideo, self.scan, self.settings):
             row.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         c1.lay.addLayout(row)
-        self.hint = ElideLabel("首次使用：在浏览器播放视频几秒，再点识别。"); self.hint.setObjectName("hint")
+        self.hint = ElideLabel("点“打开视频”后播放，程序会自动识别。"); self.hint.setObjectName("hint")
         self.hint.setContentsMargins(14, 0, 0, 0)
         c1.lay.addWidget(self.hint)
         lay.addWidget(c1)

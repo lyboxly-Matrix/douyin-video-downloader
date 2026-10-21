@@ -116,7 +116,7 @@ class Window(Behavior,QMainWindow):
         self.link=QLineEdit();self.link.setPlaceholderText('粘贴抖音链接');self.link.setClearButtonEnabled(True);self.link.addAction(icon_pixmap('link',16),QLineEdit.ActionPosition.LeadingPosition)
         self.link.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed);self.link.setMinimumWidth(160);row.addWidget(self.link,1)
         self.paste=GlassPill('粘贴','paste');row.addWidget(self.paste);self.openvideo=GlassPill('打开视频','play_rect');row.addWidget(self.openvideo);self.scan=GlassPill('识别','viewfinder');row.addWidget(self.scan);c1.lay.addLayout(row)
-        self.hint=ElideLabel('首次使用：在浏览器播放视频几秒，再点识别。');self.hint.setObjectName('hint');c1.lay.addWidget(self.hint)
+        self.hint=ElideLabel('点“打开视频”后播放，程序会自动识别。');self.hint.setObjectName('hint');c1.lay.addWidget(self.hint)
         layout.addWidget(c1)
 
         # card 2 — video, destination, progress, actions

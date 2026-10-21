@@ -16,5 +16,6 @@ exe-build/
 视频/
 .抖音下载临时/
 selftest/
+tests/auto-wait-check/
 .env
 .env.*

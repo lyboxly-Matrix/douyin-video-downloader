@@ -8,6 +8,7 @@ from shared_cache import read_shared
 
 class UserError(Exception): pass
 class Paused(UserError): pass
+class CacheMiss(UserError): pass
 
 def atomic(path, value):
     p=path.with_suffix('.tmp')
@@ -72,7 +73,7 @@ def responses(folder, stop):
 
 def identify(text, extra, stop, emit):
     vid=video_id(text); folders=roots(extra)
-    if not folders:raise UserError('未找到浏览器缓存。请先用 Edge、Chrome 或 Codex 浏览器播放视频。')
+    if not folders:raise CacheMiss('未找到浏览器缓存。请先用 Edge、Chrome 或 Codex 浏览器播放视频。')
     matches=[];locked=0
     for i,folder in enumerate(folders):
         emit({'status':f'读取播放缓存 {i+1}/{len(folders)}…'})
@@ -92,9 +93,23 @@ def identify(text, extra, stop, emit):
                         variants=sorted(unique.values(),key=lambda x:(x['width']*x['height'],x['bitrate']),reverse=True)
                         matches.append({'id':vid,'title':item.get('desc') or f'抖音视频 {vid}','author':item.get('author',{}).get('nickname',''),'duration':v.get('duration',0)/1000,'variants':variants,'source':str(folder)})
         except OSError:locked+=1
-    if not matches:raise UserError('缓存中没有这个视频。点“打开视频”播放几秒后重新识别；若仍无结果，在设置中指定浏览器缓存。'+('部分缓存无法读取。' if locked else ''))
+    if not matches:raise CacheMiss('缓存中没有这个视频。点“打开视频”后会自动等待识别；若仍无结果，在设置中指定浏览器缓存。'+('部分缓存无法读取。' if locked else ''))
     # Most recently written cache is preferred; never associate a different ID.
     return matches[-1]
+
+def wait_for_video(vid,extra,stop,emit,timeout=300,interval=2):
+    deadline=time.monotonic()+timeout
+    while True:
+        if stop.is_set():raise Paused('已停止等待')
+        try:
+            media=identify(vid,extra,stop,lambda p:None)
+            if stop.is_set():raise Paused('已停止等待')
+            return media
+        except CacheMiss:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise UserError('等待超时。请确认目标视频能播放，或在设置中添加缓存目录，再点“打开视频”。')
+            emit({'status':'等待播放目标视频，识别成功后会自动显示…'})
+            if stop.wait(min(interval,remaining)):raise Paused('已停止等待')
 
 def filename(media,variant):
     title=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',media['title']).split('#')[0].strip(' .')[:65] or '抖音视频'

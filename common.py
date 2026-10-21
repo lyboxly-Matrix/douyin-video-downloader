@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QThread,Signal,QUrl,QEvent,QObject,QTimer
 from PySide6.QtGui import QDesktopServices,QCursor
 from PySide6.QtWidgets import QApplication,QWidget,QLabel,QFileDialog,QTableWidgetItem,QSizePolicy
-from core import identify,download,video_id,atomic,Paused,UserError
+from core import identify,download,video_id,wait_for_video,atomic,Paused,UserError
 
 BASE=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parent
 DATA=BASE/'抖音下载器数据'
@@ -121,25 +121,40 @@ class Behavior:
         self._auto_last=url;self.identify()
     def paste_link(self):self.link.setText(QApplication.clipboard().text().strip())
     def open_video(self):
+        if self.job is not None:return
+        self._auto_timer.stop()
         text=self.link.text()
-        def opened(vid):
-            webbrowser.open(f'https://www.douyin.com/video/{vid}');self.status.setText('播放几秒后，回到这里点“识别”。')
-        self.run_job(lambda stop,emit:video_id(text),opened)
+        extra=list(self.config['cache_dirs']);self.invalidate();self.bar.setValue(0)
+        def watch(stop,emit):
+            vid=video_id(text)
+            if stop.is_set():raise Paused('已停止等待')
+            emit({'open_video':vid})
+            return wait_for_video(vid,extra,stop,emit)
+        self.status.setText('正在打开视频并等待识别…')
+        self.run_job(watch,self.identified,kind='watch')
     def busy(self,on):
         for w in self._busy_widgets():w.setEnabled(not on)
         self.start.setEnabled(not on and self.media is not None);self.quality.setEnabled(not on and self.media is not None);self.pause.setEnabled(on)
-    def run_job(self,fn,callback):
+        self.pause.setText('停止等待' if on and getattr(self,'_job_kind','')=='watch' else '暂停')
+    def run_job(self,fn,callback,kind='identify'):
         if self.job is not None:return
+        self._job_kind=kind
         self.busy(True);self.job=Job(fn);job=self.job
         job.progress.connect(self.progress);job.result.connect(callback);job.error.connect(self.error);job.finished.connect(self.finished);job.start()
     def progress(self,p):
+        if 'open_video' in p:
+            if self.job is None or self.job.stop.is_set() or self.closing:return
+            try:
+                if not webbrowser.open(f"https://www.douyin.com/video/{p['open_video']}"):
+                    self.status.setText('浏览器未能自动打开，请手动播放目标视频；程序仍在等待识别。')
+            except Exception:logging.exception('Browser launch failed')
         if 'status' in p:self.status.setText(p['status'])
         if 'percent' in p:self.bar.setValue(p['percent'])
     def finished(self):
         job=self.job;self.job=None;self.busy(False)
         if job:job.deleteLater()
         if self.closing:self.close()
-    def error(self,message,paused):self.status.setText(message);self.start.setText('继续下载' if paused and self.media else '下载')
+    def error(self,message,paused):self.status.setText(message);self.start.setText('继续下载' if paused and self.media and getattr(self,'_job_kind','')=='download' else '下载')
     def identify(self):
         text=self.link.text();extra=list(self.config['cache_dirs'])
         self.run_job(lambda stop,emit:identify(text,extra,stop,emit),self.identified)
@@ -151,7 +166,7 @@ class Behavior:
         if not self.media:return
         m=self.media;v=m['variants'][self.quality.currentIndex()];dest=self.dest.text().strip()
         if not dest:self.status.setText('请选择保存目录');return
-        self.save();self.run_job(lambda stop,emit:download(m,v,dest,stop,emit),lambda p:self.downloaded(p,m,v))
+        self.save();self.run_job(lambda stop,emit:download(m,v,dest,stop,emit),lambda p:self.downloaded(p,m,v),kind='download')
     def downloaded(self,path,m,v):
         self.last_path=path;self.bar.setValue(100);self.status.setText('下载完成 · 文件校验通过');self.start.setText('下载')
         history=self.config['history'];history[:]=[r for r in history if r['path']!=path];history.insert(0,{'title':m['title'].split('#')[0].strip(),'quality':f"{v['width']} × {v['height']}",'time':time.strftime('%m-%d %H:%M'),'path':path});self.config['history']=history[:200];self.save();self.refresh_history()
