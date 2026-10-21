@@ -128,7 +128,10 @@ class Behavior:
         def watch(stop,emit):
             vid=video_id(text)
             if stop.is_set():raise Paused('已停止等待')
-            emit({'open_video':vid})
+            def launch():
+                try:webbrowser.open(f'https://www.douyin.com/video/{vid}')
+                except Exception:logging.exception('Browser launch failed')
+            threading.Thread(target=launch,daemon=True).start()
             return wait_for_video(vid,extra,stop,emit)
         self.status.setText('正在打开视频并等待识别…')
         self.run_job(watch,self.identified,kind='watch')
@@ -142,12 +145,6 @@ class Behavior:
         self.busy(True);self.job=Job(fn);job=self.job
         job.progress.connect(self.progress);job.result.connect(callback);job.error.connect(self.error);job.finished.connect(self.finished);job.start()
     def progress(self,p):
-        if 'open_video' in p:
-            if self.job is None or self.job.stop.is_set() or self.closing:return
-            try:
-                if not webbrowser.open(f"https://www.douyin.com/video/{p['open_video']}"):
-                    self.status.setText('浏览器未能自动打开，请手动播放目标视频；程序仍在等待识别。')
-            except Exception:logging.exception('Browser launch failed')
         if 'status' in p:self.status.setText(p['status'])
         if 'percent' in p:self.bar.setValue(p['percent'])
     def finished(self):
