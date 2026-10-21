@@ -60,7 +60,17 @@ def main():
             assert w.media is None and w.link.isEnabled() and w.status.text()=='已停止等待'
             gate.clear();w.open_video();process_until(app,lambda:len(launched)==3)
             w.close();process_until(app,lambda:w.job is None and not w.isVisible())
-    print('PASS: delayed cache appearance, timeout, immediate cancellation; classic/fluent open -> wait -> identify, stop, close')
+    w=manager.show('classic');w.link.setText('https://www.douyin.com/video/'+TARGET);w._auto_timer.stop()
+    launch_started=threading.Event();release_launch=threading.Event();launch_done=threading.Event()
+    def slow_browser(url):
+        launch_started.set();release_launch.wait(2);launch_done.set();return True
+    with patch.object(common,'wait_for_video',watch),patch.object(common.webbrowser,'open',slow_browser):
+        gate.clear();w.open_video();process_until(app,launch_started.is_set)
+        w.stop_job();process_until(app,lambda:w.job is None,timeout=.5)
+        assert not launch_done.is_set() and w.link.isEnabled()
+        release_launch.set();assert launch_done.wait(.5)
+        w.close()
+    print('PASS: delayed cache appearance, timeout, immediate cancellation; classic/fluent open -> wait -> identify, stop, close; slow browser does not block UI/cancel')
     # Real cache parsing confirms ID filtering independently of polling mocks.
     with patch.object(core,'roots',return_value=[Path('fixture')]),patch.object(core,'responses',return_value=iter([{'aweme_list':[{'aweme_id':'9999999999999999999','video':{} }]}])):
         try:core.identify(TARGET,[],threading.Event(),lambda p:None)
