@@ -10,6 +10,7 @@ os.environ['PYINSTALLER_CONFIG_DIR']=str(build/'config')
 PyInstaller.__main__.run([
     '--noconfirm','--clean','--onefile','--windowed','--name','抖音视频下载器',
     '--icon',str(root/'app.ico'),'--add-data',str(root/'app.ico')+';.','--add-data',str(root/'licenses')+';licenses',
+    '--collect-data','playwright',
     '--exclude-module','numpy','--exclude-module','av','--exclude-module','tkinter',
     '--exclude-module','matplotlib','--exclude-module','scipy','--exclude-module','pandas',
     '--exclude-module','PySide6.QtWebEngineCore','--exclude-module','PySide6.QtQml','--exclude-module','PySide6.QtQuick',

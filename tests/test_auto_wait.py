@@ -35,7 +35,7 @@ def main():
         except core.Paused:assert time.monotonic()-started<.2
         else:raise AssertionError('cancel ignored')
     app=QApplication([]);app.setStyle('Fusion')
-    config={'save_dir':str(folder/'视频'),'cache_dirs':[],'history':[],'fluent_material':'none','fluent_theme':'light'}
+    config={'save_dir':str(folder/'视频'),'cache_dirs':[],'history':[],'capture_mode':'cache','fluent_material':'none','fluent_theme':'light'}
     common.DATA=folder
     manager=UiManager(app,config)
     for style in ['classic','fluent']:

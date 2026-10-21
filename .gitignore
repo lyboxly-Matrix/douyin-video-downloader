@@ -17,5 +17,7 @@ exe-build/
 .抖音下载临时/
 selftest/
 tests/auto-wait-check/
+tests/live-capture-check/
+capture-check/
 .env
 .env.*

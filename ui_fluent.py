@@ -625,6 +625,10 @@ class FluentSettingsDialog(BackdropMixin, QDialog):
         self.row_frost = SettingRow("frost", "磨砂感", "左：更清透；右：更朦胧、带细腻颗粒", [self.sld_frost, self.lbl_frost])
         l.addWidget(self.row_frost)
 
+        self.capture_mode = FluentCombo(); self.capture_mode.setFixedWidth(230)
+        self.capture_mode.addItem('浏览器实时捕获（推荐）','realtime'); self.capture_mode.addItem('系统浏览器缓存','cache')
+        self.capture_mode.setCurrentIndex(1 if win.config.get('capture_mode')=='cache' else 0)
+        l.addWidget(SettingRow('cache','打开视频的方式','独立 Edge / Chrome 捕获，保留缓存识别',[self.capture_mode]))
         self.cache_edit = FluentLineEdit(";".join(win.config["cache_dirs"]), "Cache_Data 目录，多个用 ; 分隔")
         self.cache_edit.setMinimumWidth(200)
         self.cache_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -696,6 +700,7 @@ class FluentSettingsDialog(BackdropMixin, QDialog):
             self.cache_edit.setText(";".join(filter(None, [self.cache_edit.text(), p])))
 
     def done(self, result):  # noqa: D401 - QDialog.done override: persist cache dirs on close
+        self.win.config['capture_mode']=self.capture_mode.currentData()
         self.win.set_cache_dirs(self.cache_edit.text())
         super().done(result)
 
@@ -837,7 +842,7 @@ class FluentWindow(BackdropMixin, Behavior, QMainWindow):
         for b in (self.paste, self.openvideo, self.scan, self.settings):
             row.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         c1.lay.addLayout(row)
-        self.hint = ElideLabel("点“打开视频”后播放，程序会自动识别。"); self.hint.setObjectName("hint")
+        self.hint = ElideLabel("打开视频后自动捕获；登录或验证请在捕获窗口完成。"); self.hint.setObjectName("hint")
         self.hint.setContentsMargins(14, 0, 0, 0)
         c1.lay.addWidget(self.hint)
         lay.addWidget(c1)

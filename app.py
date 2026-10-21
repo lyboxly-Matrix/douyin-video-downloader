@@ -116,7 +116,7 @@ class Window(Behavior,QMainWindow):
         self.link=QLineEdit();self.link.setPlaceholderText('粘贴抖音链接');self.link.setClearButtonEnabled(True);self.link.addAction(icon_pixmap('link',16),QLineEdit.ActionPosition.LeadingPosition)
         self.link.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed);self.link.setMinimumWidth(160);row.addWidget(self.link,1)
         self.paste=GlassPill('粘贴','paste');row.addWidget(self.paste);self.openvideo=GlassPill('打开视频','play_rect');row.addWidget(self.openvideo);self.scan=GlassPill('识别','viewfinder');row.addWidget(self.scan);c1.lay.addLayout(row)
-        self.hint=ElideLabel('点“打开视频”后播放，程序会自动识别。');self.hint.setObjectName('hint');c1.lay.addWidget(self.hint)
+        self.hint=ElideLabel('打开视频后自动捕获；登录或验证请在捕获窗口完成。');self.hint.setObjectName('hint');c1.lay.addWidget(self.hint)
         layout.addWidget(c1)
 
         # card 2 — video, destination, progress, actions
@@ -161,12 +161,15 @@ class Window(Behavior,QMainWindow):
     def _switch_to_fluent(self):
         if self.request_style:self.request_style(self,'fluent')
     def configure(self):
-        d=QDialog(self);d.setWindowTitle('设置');d.resize(570,160);l=QVBoxLayout(d);l.setContentsMargins(20,18,20,16);l.setSpacing(12);l.addWidget(QLabel('额外缓存目录（默认自动查找 Edge、Chrome、Codex）'));row=QHBoxLayout();row.setSpacing(theme.ROW_GAP);edit=QLineEdit(';'.join(self.config['cache_dirs']));row.addWidget(edit);b=GlassPill('选择','folder_plus');row.addWidget(b);l.addLayout(row)
+        d=QDialog(self);d.setWindowTitle('设置');d.resize(570,210);l=QVBoxLayout(d);l.setContentsMargins(20,18,20,16);l.setSpacing(12)
+        mode=QComboBox();mode.addItem('浏览器实时捕获（推荐）','realtime');mode.addItem('系统浏览器缓存','cache');mode.setCurrentIndex(1 if self.config.get('capture_mode')=='cache' else 0)
+        row=QHBoxLayout();row.addWidget(QLabel('打开视频的方式'));row.addWidget(mode,1);l.addLayout(row)
+        l.addWidget(QLabel('额外缓存目录（默认自动查找 Edge、Chrome、Codex）'));row=QHBoxLayout();row.setSpacing(theme.ROW_GAP);edit=QLineEdit(';'.join(self.config['cache_dirs']));row.addWidget(edit);b=GlassPill('选择','folder_plus');row.addWidget(b);l.addLayout(row)
         def select():
             p=QFileDialog.getExistingDirectory(d,'选择 Cache_Data 目录')
             if p:edit.setText(';'.join(filter(None,[edit.text(),p])))
         b.clicked.connect(select);buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel);buttons.button(QDialogButtonBox.Save).setText('保存');buttons.button(QDialogButtonBox.Cancel).setText('取消');buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
-        if d.exec():self.config['cache_dirs']=[p.strip() for p in edit.text().split(';') if p.strip()];self.save()
+        if d.exec():self.config['capture_mode']=mode.currentData();self.config['cache_dirs']=[p.strip() for p in edit.text().split(';') if p.strip()];self.save()
 
 class UiManager:
     """Owns the single visible window and swaps classic <-> Fluent live (no restart)."""
@@ -206,6 +209,9 @@ class UiManager:
         return True
 
 def main():
+    if '--capture-selftest' in sys.argv:
+        from capture_check import main as capture_check
+        return capture_check()
     common.initialize()
     app=QApplication(sys.argv);app.setApplicationName('抖音视频下载器');app.setFont(QFont('Microsoft YaHei UI',9));app.setStyle('Fusion');app.setStyleSheet(STYLE)
     lock=QLockFile(str(common.DATA/'运行.lock'));lock.setStaleLockTime(0)

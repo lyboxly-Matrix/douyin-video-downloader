@@ -23,7 +23,7 @@ def initialize():
     logging.basicConfig(filename=DATA/'运行.log',encoding='utf8',level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 
 def load_config():
-    config={'save_dir':str(BASE/'视频'),'cache_dirs':[],'history':[]}
+    config={'save_dir':str(BASE/'视频'),'cache_dirs':[],'history':[],'capture_mode':'realtime'}
     p=DATA/'设置.json'
     if p.exists():
         try:config.update(json.loads(p.read_text(encoding='utf8')))
@@ -128,6 +128,9 @@ class Behavior:
         def watch(stop,emit):
             vid=video_id(text)
             if stop.is_set():raise Paused('已停止等待')
+            if self.config.get('capture_mode','realtime')=='realtime':
+                from live_capture import capture_video
+                return capture_video(vid,DATA/'捕获浏览器',extra,stop,emit)
             def launch():
                 try:webbrowser.open(f'https://www.douyin.com/video/{vid}')
                 except Exception:logging.exception('Browser launch failed')
@@ -158,7 +161,7 @@ class Behavior:
     def identified(self,m):
         self.media=m;self.title.setText(m['title'].split('#')[0].strip());self.info.setText(f"{m['author']} · {int(m['duration'])//60:02}:{int(m['duration'])%60:02}");self.quality.clear()
         for v in m['variants']:self.quality.addItem(f"{v['width']} × {v['height']} · {v['size']/1048576:.1f} MB · {v['codec']}")
-        self.status.setText('识别成功');self.start.setText('下载');self.bar.setValue(0)
+        self.status.setText('识别成功 · '+('实时捕获' if m.get('source')=='浏览器实时捕获' else '播放缓存'));self.start.setText('下载');self.bar.setValue(0)
     def start_download(self):
         if not self.media:return
         m=self.media;v=m['variants'][self.quality.currentIndex()];dest=self.dest.text().strip()

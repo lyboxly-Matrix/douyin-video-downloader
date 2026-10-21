@@ -83,19 +83,43 @@ def identify(text, extra, stop, emit):
                 if isinstance(data.get('aweme_detail'),dict):items=[data['aweme_detail'],*items]
                 for item in items:
                     if str(item.get('aweme_id'))!=vid:continue
-                    v=item.get('video',{});variants=[]
-                    for b in v.get('bit_rate',[]):
-                        p=b.get('play_addr',{});urls=p.get('url_list',[])
-                        if b.get('format','mp4')!='mp4' or not urls or not p.get('data_size'):continue
-                        variants.append({'urls':urls,'size':p['data_size'],'md5':p.get('file_hash',''),'width':p.get('width',v.get('width',0)),'height':p.get('height',v.get('height',0)),'bitrate':b.get('bit_rate',0),'codec':'H.265' if b.get('is_h265') else 'H.264'})
-                    if variants:
-                        unique={ (x['width'],x['height'],x['bitrate'],x['codec']):x for x in variants }
-                        variants=sorted(unique.values(),key=lambda x:(x['width']*x['height'],x['bitrate']),reverse=True)
-                        matches.append({'id':vid,'title':item.get('desc') or f'抖音视频 {vid}','author':item.get('author',{}).get('nickname',''),'duration':v.get('duration',0)/1000,'variants':variants,'source':str(folder)})
+                    media=media_from_item(item,vid,str(folder))
+                    if media:matches.append(media)
         except OSError:locked+=1
     if not matches:raise CacheMiss('缓存中没有这个视频。点“打开视频”后会自动等待识别；若仍无结果，在设置中指定浏览器缓存。'+('部分缓存无法读取。' if locked else ''))
     # Most recently written cache is preferred; never associate a different ID.
     return matches[-1]
+
+def media_from_item(item,vid,source='浏览器实时捕获'):
+    if not isinstance(item,dict) or str(item.get('aweme_id'))!=str(vid):return None
+    v=item.get('video',{});variants=[]
+    if not isinstance(v,dict):return None
+    for b in v.get('bit_rate',[]):
+        if not isinstance(b,dict):continue
+        p=b.get('play_addr') or {};urls=[u for u in p.get('url_list',[]) if isinstance(u,str) and urlsplit(u).scheme in ('http','https')]
+        if b.get('format','mp4')!='mp4' or not urls or not isinstance(p.get('data_size'),int) or p['data_size']<=0:continue
+        variants.append({'urls':urls,'size':p['data_size'],'md5':p.get('file_hash',''),'width':p.get('width',v.get('width',0)),'height':p.get('height',v.get('height',0)),'bitrate':b.get('bit_rate',0),'codec':'H.265' if b.get('is_h265') else 'H.264'})
+    if not variants:return None
+    unique={(x['width'],x['height'],x['bitrate'],x['codec']):x for x in variants}
+    variants=sorted(unique.values(),key=lambda x:(x['width']*x['height'],x['bitrate']),reverse=True)
+    return {'id':str(vid),'title':item.get('desc') or f'抖音视频 {vid}','author':(item.get('author') or {}).get('nickname',''),'duration':v.get('duration',0)/1000,'variants':variants,'source':source}
+
+def media_from_response(data,vid):
+    if not isinstance(data,dict):return None
+    entries=data.get('aweme_list') or []
+    items=[data.get('aweme_detail'),*(entries if isinstance(entries,list) else [])]
+    for item in items:
+        media=media_from_item(item,vid)
+        if media:return media
+    return None
+
+def media_headers(variant,url):
+    # Credentials belong only to the exact captured media request; never to alternate URLs.
+    headers={'Referer':'https://www.douyin.com/','User-Agent':'Mozilla/5.0'}
+    allowed={'user-agent','referer','origin','cookie','authorization'}
+    for key,value in variant.get('request_headers',{}).get(url,{}).items():
+        if key.lower() in allowed and '\r' not in value and '\n' not in value:headers[key]=value
+    return headers
 
 def wait_for_video(vid,extra,stop,emit,timeout=300,interval=2):
     deadline=time.monotonic()+timeout
@@ -154,7 +178,8 @@ def download(media,variant,dest,stop,emit):
                 try:
                     url=variant['urls'][attempt%len(variant['urls'])]
                     if urlsplit(url).scheme not in ('https','http'):raise UserError('无效媒体地址')
-                    with s.get(url,headers={'Referer':'https://www.douyin.com/','User-Agent':'Mozilla/5.0','Range':f'bytes={start}-{end}','Accept-Encoding':'identity'},stream=True,timeout=(8,12)) as r:
+                    headers=media_headers(variant,url);headers.update({'Range':f'bytes={start}-{end}','Accept-Encoding':'identity'})
+                    with s.get(url,headers=headers,stream=True,timeout=(8,12)) as r:
                         r.raise_for_status()
                         if r.status_code!=206 or r.headers.get('Content-Range')!=f'bytes {start}-{end}/{size}':raise UserError('服务器未返回正确分段，已停止以避免损坏文件。')
                         buf=bytearray()
